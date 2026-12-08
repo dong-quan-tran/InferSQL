@@ -452,6 +452,7 @@ class QueryService:
             raise UnsupportedQueryError(message)
 
         normalized_sql = summary.normalized_sql
+        validated_at = time.perf_counter()
 
         try:
             execution_result = self.datafusion_runner.run(
@@ -469,6 +470,7 @@ class QueryService:
         except BaseException as exc:
             raise self._map_datafusion_error(exc) from exc
 
+        executed_at = time.perf_counter()
         compiled = None
         dataset = None
         if self._supports_custom_planner(expression):
@@ -510,6 +512,11 @@ class QueryService:
                 engine="datafusion",
                 features=features,
             )
+            response["debug"]["timings_ms"] = {
+                "validation": (validated_at - start_time) * 1000.0,
+                "engine": (executed_at - validated_at) * 1000.0,
+                "response_plan": total_ms - (executed_at - start_time) * 1000.0,
+            }
 
         return response
 
@@ -894,7 +901,10 @@ class QueryService:
                 return UnknownColumnError(f"Unknown column '{ident}'")
             return UnknownColumnError("Unknown column")
 
-        if "union queries must have the same number of columns" in lowered:
+        if (
+            "union queries must have the same number of columns" in lowered
+            or "union queries have different number of columns" in lowered
+        ):
             return UnsupportedQueryError("UNION queries must have the same number of columns")
 
         if "invalid subquery" in lowered or ("subquery" in lowered and "not supported" in lowered):
@@ -912,6 +922,13 @@ class QueryService:
             or "wrong number of columns in set expression" in lowered
             or "incompatible types" in lowered
             or "non-aggregate expressions" in lowered
+            or (
+                "aggregate" in lowered
+                and (
+                    "must appear in the group by clause" in lowered
+                    or "must appear in group by clause" in lowered
+                )
+            )
         ):
             return UnsupportedQueryError("Query is not supported by the execution engine")
 

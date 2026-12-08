@@ -269,6 +269,18 @@ InferSQL contains two complementary Copilot evaluation paths.
 
 The production-backed evaluator compares generated-query outputs with reference SQL outputs. It supports ordered and unordered result comparison and narrowly permits output-label variation for single aggregate results when the returned values are equivalent.
 
+The expanded suite has 100 synthetic prompts across retail, transit, energy, and support. It includes 80 reference queries and 20 prompts that test clarification, unsupported requests, or read-only policy. Expanded cases compare values without requiring exact column aliases.
+
+From `backend/`, with the backend on `PYTHONPATH`:
+
+```bash
+python ../scripts/run_copilot_execution_eval.py --suite expanded --check-fixtures
+python ../scripts/run_copilot_execution_eval.py --suite expanded --provider ollama
+python ../scripts/run_copilot_execution_eval.py --suite expanded --provider gemini
+```
+
+The fixture check runs without an LLM. The Ollama run needs a running server and the configured model. The Gemini run needs the optional `google-genai` package and `GEMINI_API_KEY`. Both live commands report accuracy and latency by schema, and each uses only the named provider.
+
 ### Latest execution baseline
 
 On September 3, 2026, local Ollama `llama3.1:8b` achieved:
@@ -352,6 +364,25 @@ The benchmark harness:
 
 These measurements were collected over 20 iterations on Windows 10, CPython 3.11.9, AMD64, using in-process ASGI transport. They measure local API-path latency and should not be interpreted as networked, distributed, or cloud-production performance.
 
+### Concurrent HTTP benchmark
+
+With the backend and its development dependencies installed, run from the repository root:
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path backend).Path
+python scripts/benchmark_concurrency.py --rows 1000000 --concurrency 1 4 8 --requests 100
+```
+
+The benchmark starts one local Uvicorn worker and sends a mix of the same four query shapes over loopback HTTP. It warms each query shape before measuring and reports successful requests per second, p50 and p95 for successful requests, and the error rate at each concurrency level. Use `--output PATH` to save the JSON report. The client and server share one machine.
+
+Use `--per-shape --profile` to measure workloads separately and record median validation, engine, and response plan times. The engine figure includes DataFusion planning and execution. Time outside the query service includes HTTP, scheduling, and response overhead.
+
+In three local trials at eight concurrent requests, applying the API row limit in DataFusion brought median trial p95 from 189.1 ms to 115.3 ms and median throughput from 87.0 to 109.0 queries per second. All requests succeeded. See the [pagination benchmark report](benchmark_results/concurrency_pagination_comparison.json).
+
+### Pull request checks
+
+GitHub Actions runs the backend tests and checks reference SQL in both Copilot suites without an LLM. On pull requests, it benchmarks the base commit and proposed merge on the same runner with the same harness and dependencies. The comparison flags mean increases over 50% or p95 increases over 75% when the change is at least 3 ms. If flagged, CI reruns both benchmarks once before failing the check. Reports are saved as workflow artifacts.
+
 ## Project structure
 
 ```text
@@ -420,8 +451,6 @@ Near-term work focuses on measurement, reliability, and reproducibility rather t
 - Generate concise Markdown reports from evaluation JSON artifacts.
 - Add baseline comparison and category-level regression checks.
 - Measure repeated evaluation runs to quantify local-model variance.
-- Add API concurrency benchmarks reporting throughput, p50/p95 latency, and error rate.
-- Add CI checks for tests, fixture validation, and reference-SQL smoke tests.
 - Evaluate retrieval-grounded schema context against the current schema-selection baseline.
 - Improve Docker setup, architecture documentation, and the end-to-end demo experience.
 

@@ -1,0 +1,45 @@
+{
+  "started_at_utc": "2026-12-08T17:31:23.637934+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python_version": "3.12.14",
+  "transport": "loopback HTTP, single Uvicorn worker",
+  "dataset_rows_per_table": 1000000,
+  "query_shapes": [
+    "filter_project_limit",
+    "aggregate_group_by",
+    "order_by_limit",
+    "join"
+  ],
+  "results": [
+    {
+      "concurrency": 1,
+      "requests": 100,
+      "successful_requests": 100,
+      "successful_requests_per_second": 61.44,
+      "p50_ms": 14.969,
+      "p95_ms": 30.697,
+      "error_rate": 0.0,
+      "errors": {}
+    },
+    {
+      "concurrency": 4,
+      "requests": 100,
+      "successful_requests": 100,
+      "successful_requests_per_second": 78.52,
+      "p50_ms": 43.737,
+      "p95_ms": 100.083,
+      "error_rate": 0.0,
+      "errors": {}
+    },
+    {
+      "concurrency": 8,
+      "requests": 100,
+      "successful_requests": 100,
+      "successful_requests_per_second": 78.58,
+      "p50_ms": 72.02,
+      "p95_ms": 230.566,
+      "error_rate": 0.0,
+      "errors": {}
+    }
+  ]
+}

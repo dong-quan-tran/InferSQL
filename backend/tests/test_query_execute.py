@@ -40,6 +40,24 @@ def test_query_execute_rejects_non_select(client: TestClient) -> None:
 # Ordering, limits, and nulls
 
 
+@pytest.mark.parametrize(("offset", "symbols"), [(1, ["MSFT", "AAPL"]), (3, []), (10**30, [])])
+def test_query_execute_paginates_ordered_sql_with_its_own_limit(
+    client: TestClient, offset: int, symbols: list[str]
+) -> None:
+    response = client.post(
+        "/query/execute",
+        params={"limit": 2, "offset": offset, "debug": True},
+        json={"sql": "SELECT symbol FROM prices ORDER BY close DESC LIMIT 3"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["columns"] == ["symbol"]
+    assert data["row_count"] == len(symbols)
+    assert [row["symbol"] for row in data["rows"]] == symbols
+    assert set(data["debug"]["timings_ms"]) == {"validation", "engine", "response_plan"}
+
+
 def test_query_execute_orders_rows_ascending(client: TestClient) -> None:
     response = client.post(
         "/query/execute",

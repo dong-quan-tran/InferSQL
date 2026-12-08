@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 import pyarrow as pa
-from datafusion import SessionContext
-
 from app.core.catalog.registry import DatasetRegistry
 from app.schemas.query import ExecutionResult
+from datafusion import SessionContext
 
 
 class DataFusionRunner:
@@ -22,9 +22,11 @@ class DataFusionRunner:
 
         return ctx
 
-    def _collect_table(self, sql: str) -> pa.Table:
+    def _collect_table(self, sql: str, row_cap: int | None = None) -> pa.Table:
         ctx = self._build_context()
         dataframe = ctx.sql(sql)
+        if row_cap is not None:
+            dataframe = dataframe.limit(row_cap)
         batches = dataframe.collect()
 
         if not batches:
@@ -50,7 +52,11 @@ class DataFusionRunner:
         limit: int | None = None,
         offset: int = 0,
     ) -> ExecutionResult:
-        result = self.run_table(sql)
+        # Keep the prefix so an offset beyond the last row still returns the columns.
+        row_cap = None
+        if limit is not None and limit > 0 and offset >= 0:
+            row_cap = min(offset + limit, sys.maxsize)
+        result = self._collect_table(sql, row_cap=row_cap)
 
         total_rows = result.num_rows
         safe_offset = min(offset, total_rows)
