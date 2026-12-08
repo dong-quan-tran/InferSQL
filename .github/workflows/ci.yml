@@ -96,3 +96,33 @@ jobs:
           name: query-benchmarks
           path: ${{ runner.temp }}/query-benchmarks/
           if-no-files-found: ignore
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: candidate/frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: candidate/frontend
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: candidate/frontend
+        run: npm run build
+
+      - name: Install Chromium
+        working-directory: candidate/frontend
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Test query pagination in Chromium
+        working-directory: candidate/frontend
+        run: npm run test:e2e
+
+      - name: Upload browser test results on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-results
+          path: candidate/frontend/test-results/
+          if-no-files-found: ignore
