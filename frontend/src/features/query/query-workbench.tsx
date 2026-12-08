@@ -13,7 +13,7 @@ import type {
     PlanResponse,
     ValidateResponse,
 } from "../../types/query";
-import { executeSql, planSql, validateSql } from "./api";
+import { executeSql, planSql, validateSql, type ExecuteRequest } from "./api";
 import { BenchmarkViewer } from "./components/benchmark-viewer";
 import { QueryHistory } from "./components/query-history";
 import { ResponsePanel } from "./components/response-panel";
@@ -22,6 +22,8 @@ import { ResultTable } from "./components/result-table";
 import { SavedSnippets } from "./components/saved-snippets";
 import { SnippetComparePanel } from "./components/snippet-compare-panel";
 import { SqlEditor } from "./components/sql-editor";
+
+const RESULT_PAGE_SIZE = 100;
 
 type ActiveTab = "validate" | "plan" | "execute" | "error";
 
@@ -77,6 +79,11 @@ export function QueryWorkbench({
     const [activeTab, setActiveTab] = useState<ActiveTab>("execute");
     const [selectedSnippetId, setSelectedSnippetId] = useState<string | null>(null);
 
+    const [lastExecution, setLastExecution] = useState<{
+        data: ExecuteResponse;
+        request: ExecuteRequest;
+    } | null>(null);
+
     const validateMutation = useMutation<ValidateResponse, Error, { sql: string }>({
         mutationFn: validateSql,
         onSuccess: (data, variables) => {
@@ -101,11 +108,14 @@ export function QueryWorkbench({
         },
     });
 
-    const executeMutation = useMutation<ExecuteResponse, Error, { sql: string }>({
+    const executeMutation = useMutation<ExecuteResponse, Error, ExecuteRequest>({
         mutationFn: executeSql,
         onSuccess: (data, variables) => {
             setActiveTab("execute");
-            onSaveSnippetSnapshot(variables.sql, { execute: data });
+            setLastExecution({ data, request: variables });
+            if (variables.offset === 0) {
+                onSaveSnippetSnapshot(variables.sql, { execute: data });
+            }
         },
         onError: (error, variables) => {
             setActiveTab("error");
@@ -123,7 +133,7 @@ export function QueryWorkbench({
             case "plan":
                 return planMutation.data ?? { message: "No plan response yet." };
             case "execute":
-                return executeMutation.data ?? { message: "No execute response yet." };
+                return lastExecution?.data ?? { message: "No execute response yet." };
             case "error":
                 return extractErrorPayload(latestError);
             default:
@@ -131,7 +141,7 @@ export function QueryWorkbench({
         }
     }, [
         activeTab,
-        executeMutation.data,
+        lastExecution,
         latestError,
         planMutation.data,
         validateMutation.data,
@@ -147,6 +157,12 @@ export function QueryWorkbench({
         runner();
     }
 
+    function loadResultPage(offset: number) {
+        if (lastExecution && !executeMutation.isPending) {
+            executeMutation.mutate({ ...lastExecution.request, offset });
+        }
+    }
+
     function handleSaveCurrent() {
         onSaveSnippet(sql);
     }
@@ -159,7 +175,11 @@ export function QueryWorkbench({
                     onChange={onSqlChange}
                     onValidate={() => handleRun("validate", () => validateMutation.mutate({ sql }))}
                     onPlan={() => handleRun("plan", () => planMutation.mutate({ sql }))}
-                    onExecute={() => handleRun("execute", () => executeMutation.mutate({ sql }))}
+                    onExecute={() =>
+                        handleRun("execute", () =>
+                            executeMutation.mutate({ sql, limit: RESULT_PAGE_SIZE, offset: 0 })
+                        )
+                    }
                     isValidating={validateMutation.isPending}
                     isPlanning={planMutation.isPending}
                     isExecuting={executeMutation.isPending}
@@ -249,20 +269,29 @@ export function QueryWorkbench({
                     <div className="mb-4">
                         <h2 className="text-lg font-semibold text-white">Aggregate chart</h2>
                         <p className="mt-1 text-sm text-slate-400">
-                            Lightweight chart for simple aggregate-style execute results.
+                            Chart for aggregate results on this page.
                         </p>
                     </div>
 
                     <ResultChart
-                        columns={executeMutation.data?.columns ?? []}
-                        rows={executeMutation.data?.rows ?? []}
+                        columns={lastExecution?.data.columns ?? []}
+                        rows={lastExecution?.data.rows ?? []}
                     />
                 </section>
 
                 <ResultTable
                     title="Latest execute rows"
-                    columns={executeMutation.data?.columns ?? []}
-                    rows={executeMutation.data?.rows ?? []}
+                    columns={lastExecution?.data.columns ?? []}
+                    rows={lastExecution?.data.rows ?? []}
+                    pagination={lastExecution ? {
+                        offset: lastExecution.request.offset,
+                        hasMore: lastExecution.data.has_more ?? false,
+                        isLoading: executeMutation.isPending,
+                        onPrevious: () => loadResultPage(
+                            Math.max(0, lastExecution.request.offset - RESULT_PAGE_SIZE)
+                        ),
+                        onNext: () => loadResultPage(lastExecution.request.offset + RESULT_PAGE_SIZE),
+                    } : undefined}
                 />
             </div>
         </div>

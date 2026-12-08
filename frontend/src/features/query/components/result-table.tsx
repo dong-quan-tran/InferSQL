@@ -2,6 +2,13 @@ type ResultTableProps = {
     columns: string[];
     rows: Record<string, unknown>[];
     title?: string;
+    pagination?: {
+        offset: number;
+        hasMore: boolean;
+        isLoading: boolean;
+        onPrevious: () => void;
+        onNext: () => void;
+    };
 };
 
 function formatCell(value: unknown): string {
@@ -43,12 +50,16 @@ function downloadCsv(columns: string[], rows: Record<string, unknown>[]) {
     window.URL.revokeObjectURL(url);
 }
 
+const resultButtonClass =
+    "rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-300 transition hover:border-cyan-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50";
+
 export function ResultTable({
     columns,
     rows,
     title = "Result table",
+    pagination,
 }: ResultTableProps) {
-    if (!columns.length) {
+    if (!columns.length && !pagination?.offset) {
         return (
             <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
                 No columns returned.
@@ -62,19 +73,36 @@ export function ResultTable({
                 <div>
                     <h2 className="text-lg font-semibold text-white">{title}</h2>
                     <p className="mt-1 text-sm text-slate-400">
-                        {rows.length} row{rows.length === 1 ? "" : "s"} · {columns.length} column
+                        {rows.length && pagination
+                            ? "Rows " + (pagination.offset + 1) + "–" + (pagination.offset + rows.length)
+                            : rows.length + (rows.length === 1 ? " row" : " rows")}
+                        {" · "}{columns.length} column
                         {columns.length === 1 ? "" : "s"}
                     </p>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => downloadCsv(columns, rows)}
-                    disabled={!rows.length}
-                    className="rounded-md border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-300 transition hover:border-cyan-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    Export CSV
-                </button>
+                <div className="flex flex-wrap gap-2">
+                    {pagination && (pagination.offset > 0 || pagination.hasMore) && (
+                        <>
+                            <button type="button" className={resultButtonClass}
+                                onClick={pagination.onPrevious}
+                                disabled={pagination.offset === 0 || pagination.isLoading}>
+                                Previous
+                            </button>
+                            <button type="button" className={resultButtonClass}
+                                onClick={pagination.onNext}
+                                disabled={!pagination.hasMore || pagination.isLoading}>
+                                Next
+                            </button>
+                        </>
+                    )}
+                    <button type="button" className={resultButtonClass}
+                        onClick={() => downloadCsv(columns, rows)} disabled={!rows.length}>
+                        {pagination && (pagination.offset > 0 || pagination.hasMore)
+                            ? "Export page CSV"
+                            : "Export CSV"}
+                    </button>
+                </div>
             </div>
 
             {!rows.length ? (

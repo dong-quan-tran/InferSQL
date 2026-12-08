@@ -110,6 +110,7 @@ def plan_query(
     description=(
         "Executes a SQL query and returns result rows. "
         "Supports result pagination through `limit` and `offset`. "
+        "`has_more` indicates whether another page is available. "
         "When `debug=true`, the response or error body may include diagnostic metadata."
     ),
     responses=ERROR_RESPONSES,

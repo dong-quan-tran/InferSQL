@@ -494,6 +494,7 @@ class QueryService:
             "sql": sql,
             "normalized_sql": normalized_sql,
             "row_count": execution_result.row_count,
+            "has_more": execution_result.has_more,
             "columns": execution_result.columns,
             "rows": execution_result.rows,
             "logical_plan": compiled.logical_plan.model_dump() if compiled else None,

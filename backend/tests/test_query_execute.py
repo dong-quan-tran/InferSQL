@@ -40,13 +40,23 @@ def test_query_execute_rejects_non_select(client: TestClient) -> None:
 # Ordering, limits, and nulls
 
 
-@pytest.mark.parametrize(("offset", "symbols"), [(1, ["MSFT", "AAPL"]), (3, []), (10**30, [])])
+@pytest.mark.parametrize(
+    ("offset", "limit", "symbols", "has_more"),
+    [
+        (0, 1, ["NVDA"], True),
+        (1, 1, ["MSFT"], True),
+        (1, 2, ["MSFT", "AAPL"], False),
+        (2, 2, ["AAPL"], False),
+        (3, 2, [], False),
+        (10**30, 2, [], False),
+    ],
+)
 def test_query_execute_paginates_ordered_sql_with_its_own_limit(
-    client: TestClient, offset: int, symbols: list[str]
+    client: TestClient, offset: int, limit: int, symbols: list[str], has_more: bool
 ) -> None:
     response = client.post(
         "/query/execute",
-        params={"limit": 2, "offset": offset, "debug": True},
+        params={"limit": limit, "offset": offset, "debug": True},
         json={"sql": "SELECT symbol FROM prices ORDER BY close DESC LIMIT 3"},
     )
 
@@ -54,6 +64,7 @@ def test_query_execute_paginates_ordered_sql_with_its_own_limit(
     data = response.json()
     assert data["columns"] == ["symbol"]
     assert data["row_count"] == len(symbols)
+    assert data["has_more"] is has_more
     assert [row["symbol"] for row in data["rows"]] == symbols
     assert set(data["debug"]["timings_ms"]) == {"validation", "engine", "response_plan"}
 

@@ -52,10 +52,10 @@ class DataFusionRunner:
         limit: int | None = None,
         offset: int = 0,
     ) -> ExecutionResult:
-        # Keep the prefix so an offset beyond the last row still returns the columns.
+        # Keep the prefix to preserve columns on an empty page, plus one row to detect a next page.
         row_cap = None
         if limit is not None and limit > 0 and offset >= 0:
-            row_cap = min(offset + limit, sys.maxsize)
+            row_cap = min(offset + limit + 1, sys.maxsize)
         result = self._collect_table(sql, row_cap=row_cap)
 
         total_rows = result.num_rows
@@ -70,6 +70,7 @@ class DataFusionRunner:
 
         return ExecutionResult(
             row_count=sliced.num_rows,
+            has_more=safe_offset + safe_limit < total_rows,
             columns=list(sliced.column_names),
             rows=sliced.to_pylist(),
         )
