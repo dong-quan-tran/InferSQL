@@ -25,8 +25,8 @@ class QueryParser:
 
         raise UnsupportedQueryError("Only SELECT queries are supported right now")
 
-    def summarize(self, sql: str) -> dict:
-        expression = self.parse(sql)
+    def summarize(self, sql: str | exp.Expression) -> dict:
+        expression = self.parse(sql) if isinstance(sql, str) else sql
 
         tables = sorted({table.name for table in expression.find_all(exp.Table) if table.name})
         columns = sorted(
@@ -67,8 +67,8 @@ class QueryParser:
             "has_limit": has_limit,
         }
 
-    def build_logical_plan(self, sql: str) -> PlanNode:
-        expression = self.parse(sql)
+    def build_logical_plan(self, sql: str | exp.Expression) -> PlanNode:
+        expression = self.parse(sql) if isinstance(sql, str) else sql
         self.validate_select_only(expression)
 
         if not isinstance(expression, exp.Select):

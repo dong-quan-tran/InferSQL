@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pyarrow as pa
 import pytest
 
@@ -41,6 +43,17 @@ def build_query_service() -> QueryService:
         query_compiler=compiler,
         query_runner=runner,
     )
+
+
+@pytest.mark.parametrize("operation", ["validate", "plan", "execute"])
+def test_query_service_reuses_the_parsed_sql(operation: str) -> None:
+    service = build_query_service()
+    sql = "SELECT symbol, close FROM prices WHERE close > 100 ORDER BY close DESC LIMIT 1"
+
+    with patch.object(service.query_parser, "parse", wraps=service.query_parser.parse) as parse:
+        getattr(service, operation)(sql)
+
+    parse.assert_called_once_with(sql)
 
 
 def test_validate_referenced_schema_accepts_known_dataset_and_columns() -> None:

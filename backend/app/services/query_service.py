@@ -135,12 +135,7 @@ class QueryService:
             },
         }
 
-    def _validate_referenced_tables_exist(self, sql: str) -> list[str]:
-        normalized_sql = " ".join(sql.strip().split())
-        if not normalized_sql:
-            raise EmptyQueryError("SQL must not be empty")
-
-        expression = self.query_parser.parse(normalized_sql)
+    def _validate_referenced_tables_exist(self, expression: exp.Expression) -> list[str]:
         tables = self._extract_referenced_tables(expression)
 
         if not tables and not self._has_top_level_derived_from(expression):
@@ -213,6 +208,7 @@ class QueryService:
     def _analyze_query(
         self,
         sql: str,
+        expression: exp.Expression | None = None,
     ) -> tuple[exp.Expression, ValidationSummary]:
         """
         Normalizes SQL, parses, extracts metadata, and applies product-level
@@ -223,8 +219,9 @@ class QueryService:
         if not normalized_sql:
             raise EmptyQueryError("SQL must not be empty")
 
-        expression = self.query_parser.parse(normalized_sql)
-        summary_dict = self.query_parser.summarize(normalized_sql)
+        if expression is None:
+            expression = self.query_parser.parse(normalized_sql)
+        summary_dict = self.query_parser.summarize(expression)
 
         summary = ValidationSummary(
             normalized_sql=normalized_sql,
@@ -239,7 +236,7 @@ class QueryService:
 
         try:
             self.query_parser.validate_select_only(expression)
-            self._validate_referenced_schema(normalized_sql)
+            self._validate_referenced_schema(expression)
         except (
             EmptyQueryError,
             InvalidQuerySyntaxError,
@@ -346,7 +343,7 @@ class QueryService:
 
             return response
 
-        _, summary = self._analyze_query(sql)
+        _, summary = self._analyze_query(sql, expression)
 
         if not summary.is_valid and summary.errors:
             message = summary.errors[0]
@@ -359,7 +356,7 @@ class QueryService:
             raise UnsupportedQueryError(message)
 
         if self._supports_custom_planner(expression):
-            compiled = self.query_compiler.compile(sql)
+            compiled = self.query_compiler.compile(sql, expression=expression)
 
             dataset = None
             scan_node = self._find_node(compiled.logical_plan, "Scan")
@@ -399,7 +396,7 @@ class QueryService:
 
             return response
 
-        self._validate_referenced_tables_exist(normalized_sql)
+        self._validate_referenced_tables_exist(expression)
 
         response = self._plan_with_datafusion(
             sql=sql,
@@ -474,7 +471,7 @@ class QueryService:
         compiled = None
         dataset = None
         if self._supports_custom_planner(expression):
-            compiled = self.query_compiler.compile(sql)
+            compiled = self.query_compiler.compile(sql, expression=expression)
             scan_node = self._find_node(compiled.logical_plan, "Scan")
             if scan_node is not None:
                 dataset = scan_node.details.get("table")
@@ -602,12 +599,14 @@ class QueryService:
                 branch_columns_by_table,
             )
 
-    def _validate_referenced_schema(self, sql: str) -> SchemaReferenceSummary:
-        normalized_sql = " ".join(sql.strip().split())
-        if not normalized_sql:
-            raise EmptyQueryError("SQL must not be empty")
-
-        expression = self.query_parser.parse(normalized_sql)
+    def _validate_referenced_schema(self, sql: str | exp.Expression) -> SchemaReferenceSummary:
+        if isinstance(sql, str):
+            normalized_sql = " ".join(sql.strip().split())
+            if not normalized_sql:
+                raise EmptyQueryError("SQL must not be empty")
+            expression = self.query_parser.parse(normalized_sql)
+        else:
+            expression = sql
         self._validate_select_lists(expression)
 
         if self._has_set_operation(expression):
@@ -634,7 +633,7 @@ class QueryService:
             raise UnsupportedQueryError("Query must reference a dataset")
 
         if has_derived_from:
-            self._validate_referenced_tables_exist(normalized_sql)
+            self._validate_referenced_tables_exist(expression)
             return SchemaReferenceSummary(
                 dataset_name="__derived__",
                 columns=self._extract_column_names(expression),
