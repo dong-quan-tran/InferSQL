@@ -57,6 +57,7 @@ export type ExecuteResponse = {
     sql: string;
     normalized_sql: string;
     row_count: number;
+    has_more?: boolean;
     columns: string[];
     rows: ExecuteRow[];
     logical_plan?: PlanNode | null;

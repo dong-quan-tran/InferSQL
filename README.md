@@ -383,6 +383,8 @@ In three local trials at eight concurrent requests, applying the API row limit i
 
 GitHub Actions runs the backend tests and checks reference SQL in both Copilot suites without an LLM. On pull requests, it benchmarks the base commit and proposed merge on the same runner with the same harness and dependencies. The comparison flags mean increases over 50% or p95 increases over 75% when the change is at least 3 ms. If flagged, CI reruns both benchmarks once before failing the check. Reports are saved as workflow artifacts.
 
+The query workbench also has a Chromium test for paging through a 125-row result. From `frontend/`, install dependencies and Chromium (`npm ci` and `npx playwright install chromium`), build with `npm run build`, then run `npm run test:e2e` with the Python backend dependencies available. The test starts both local servers and makes no LLM calls.
+
 ## Project structure
 
 ```text

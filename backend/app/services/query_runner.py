@@ -28,6 +28,7 @@ class QueryRunner:
 
         return ExecutionResult(
             row_count=sliced.num_rows,
+            has_more=safe_offset + safe_limit < total_rows,
             columns=list(sliced.column_names),
             rows=sliced.to_pylist(),
         )

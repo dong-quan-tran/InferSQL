@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from sqlglot import exp
+
 from app.core.engine.parser import QueryParser
 from app.core.engine.physical_planner import PhysicalPlanner
 from app.schemas.query import PlanNode
@@ -23,13 +25,11 @@ class QueryCompiler:
         self.query_parser = query_parser
         self.physical_planner = physical_planner
 
-    def compile(self, sql: str) -> CompiledQuery:
+    def compile(self, sql: str, *, expression: exp.Expression | None = None) -> CompiledQuery:
         normalized_sql = " ".join(sql.strip().split())
-
-        expression = self.query_parser.parse(normalized_sql)
-        self.query_parser.validate_select_only(expression)
-
-        logical_plan = self.query_parser.build_logical_plan(normalized_sql)
+        logical_plan = self.query_parser.build_logical_plan(
+            normalized_sql if expression is None else expression
+        )
         physical_plan = self.physical_planner.build(logical_plan)
 
         return CompiledQuery(

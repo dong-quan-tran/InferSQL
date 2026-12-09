@@ -17,6 +17,16 @@ export function planSql(payload: SqlRequest) {
     return apiPost<PlanResponse, SqlRequest>("/query/plan?debug=true", payload);
 }
 
-export function executeSql(payload: SqlRequest) {
-    return apiPost<ExecuteResponse, SqlRequest>("/query/execute?debug=true", payload);
+export type ExecuteRequest = SqlRequest & {
+    limit: number;
+    offset: number;
+};
+
+export function executeSql({ sql, limit, offset }: ExecuteRequest) {
+    const params = new URLSearchParams({
+        debug: "true",
+        limit: String(limit),
+        offset: String(offset),
+    });
+    return apiPost<ExecuteResponse, SqlRequest>("/query/execute?" + params, { sql });
 }

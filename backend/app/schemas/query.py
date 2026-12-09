@@ -72,6 +72,7 @@ class ValidationSummary(BaseModel):
 
 class ExecutionResult(BaseModel):
     row_count: int
+    has_more: bool = False
     columns: list[str]
     rows: list[dict[str, Any]]
 
@@ -105,6 +106,7 @@ class QueryExecuteResponse(BaseModel):
     sql: str
     normalized_sql: str
     row_count: int
+    has_more: bool = False
     columns: list[str]
     rows: list[dict]
     logical_plan: PlanNode | None = None
