@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import argparse
 import json
 import os
 import sys
@@ -28,6 +29,7 @@ from app.core.exceptions import (
 )
 from app.core.settings import get_settings
 from app.services.copilot_service import CopilotService
+from app.services.llm.base import LLMProvider
 from app.services.llm.factory import build_llm_provider
 from app.services.query_compiler import QueryCompiler
 from app.services.query_runner import QueryRunner
@@ -37,6 +39,7 @@ from app.services.query_service import QueryService
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
 FIXTURE_PATH = BACKEND_ROOT / "tests" / "fixtures" / "copilot_execution_eval_cases.json"
+EXPANDED_FIXTURE_PATH = FIXTURE_PATH.with_name("copilot_execution_eval_expanded.json")
 ARTIFACT_DIR = BACKEND_ROOT / "artifacts" / "eval"
 
 
@@ -108,8 +111,17 @@ class SafeQueryService:
         )
 
 
-def build_registry() -> DatasetRegistry:
+def build_registry(tables: dict[str, Any] | None = None) -> DatasetRegistry:
     registry = DatasetRegistry()
+
+    if tables is not None:
+        for name, fixture in tables.items():
+            registry.register_table(
+                name,
+                pa.table(fixture["columns"]),
+                metadata=DatasetMetadata(description=fixture["description"]),
+            )
+        return registry
 
     registry.register_table(
         "prices",
@@ -262,11 +274,33 @@ def evaluate_case(
     query_service: QueryService,
 ) -> dict[str, Any]:
     started = time.perf_counter()
-    result = service.query(
-        case["question"],
-        execute=case.get("execute", True),
-        request_id=f"copilot-execution-eval-{case['id']}",
-    )
+    try:
+        result = service.query(
+            case["question"],
+            execute=case.get("execute", True),
+            request_id=f"copilot-execution-eval-{case['id']}",
+        )
+    except (
+        EmptyQueryError,
+        InvalidQuerySyntaxError,
+        UnknownColumnError,
+        UnknownDatasetError,
+        UnsupportedQueryError,
+        InternalServerError,
+    ) as exc:
+        return {
+            "id": case["id"],
+            "schema": case.get("schema"),
+            "category": case["category"],
+            "question": case["question"],
+            "reference_sql": case.get("reference_sql"),
+            "expected_valid": case["expected_valid"],
+            "passed": False,
+            "failure_reason": f"candidate execution failed: {type(exc).__name__}: {exc}",
+            "attempts": None,
+            "repaired": False,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+        }
     total_ms = round((time.perf_counter() - started) * 1000.0, 3)
 
     expected_valid = case["expected_valid"]
@@ -291,6 +325,8 @@ def evaluate_case(
         "expected_rows": None,
         "actual_rows": None,
     }
+    if "schema" in case:
+        outcome["schema"] = case["schema"]
 
     if result.validation.is_valid is not expected_valid:
         outcome["failure_reason"] = (
@@ -351,7 +387,7 @@ def evaluate_case(
     ordered = case.get("ordered", False)
     expected_columns = expected["columns"]
     actual_columns = result.execution["columns"]
-    compare_column_names = not (
+    compare_column_names = case.get("compare_column_names", True) and not (
         case.get("allow_aggregate_alias_variation", False)
         and is_aggregate_only(expected_columns, reference_sql)
         and is_aggregate_only(actual_columns, result.validation.normalized_sql)
@@ -448,6 +484,7 @@ def build_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
         )
 
     elapsed = sorted(result["elapsed_ms"] for result in results)
+    recorded_attempts = [result["attempts"] for result in results if result["attempts"] is not None]
 
     def percentile(values: list[float], fraction: float) -> float:
         if not values:
@@ -493,8 +530,8 @@ def build_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
             else None
         ),
         "mean_attempts": (
-            round(sum(result["attempts"] for result in results) / total, 3)
-            if total
+            round(sum(recorded_attempts) / len(recorded_attempts), 3)
+            if recorded_attempts
             else 0.0
         ),
         "latency_ms": {
@@ -506,13 +543,50 @@ def build_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def main() -> int:
-    registry = build_registry()
-    query_service = build_query_service(registry)
-    safe_query_service = SafeQueryService(query_service)
+def load_suite(suite: str) -> list[dict[str, Any]]:
+    if suite == "baseline":
+        return [{"name": "finance", "cases": load_cases()}]
+    return json.loads(EXPANDED_FIXTURE_PATH.read_text(encoding="utf-8"))
 
-    llm_provider = build_llm_provider(
-        provider=os.getenv("COPILOT_LLM_PROVIDER", "ollama"),
+
+def check_fixtures(schemas: list[dict[str, Any]]) -> None:
+    seen_ids = set()
+    seen_questions = set()
+    for schema in schemas:
+        query_service = build_query_service(build_registry(schema.get("tables")))
+        references = 0
+        for case in schema["cases"]:
+            case_id = case["id"]
+            if case_id in seen_ids or case["question"] in seen_questions:
+                raise ValueError(f"Duplicate case ID or question: {case_id}")
+            seen_ids.add(case_id)
+            seen_questions.add(case["question"])
+            reference_sql = case.get("reference_sql")
+            if bool(reference_sql) != case["expected_valid"]:
+                raise ValueError(f"{case_id}: reference SQL must match expected_valid")
+            if reference_sql:
+                try:
+                    result = execute_reference(query_service, reference_sql)
+                except Exception as exc:
+                    raise RuntimeError(f"{case_id}: reference SQL failed: {exc}") from exc
+                if "expected_row_count" in case and result["row_count"] != case["expected_row_count"]:
+                    raise ValueError(f"{case_id}: unexpected reference row count {result['row_count']}")
+                references += 1
+        print(f"{schema['name']}: {len(schema['cases'])} cases, {references} references passed")
+    print(f"Verified {len(seen_ids)} cases across {len(schemas)} schemas without an LLM.")
+
+
+def build_eval_provider(provider: str | None) -> LLMProvider:
+    if provider == "gemini":
+        from app.services.llm.gemini_provider import GeminiLLMProvider
+
+        key = os.getenv("GEMINI_API_KEY")
+        if not key:
+            raise ValueError("GEMINI_API_KEY is required for --provider gemini")
+        return GeminiLLMProvider(api_key=key, model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"))
+
+    return build_llm_provider(
+        provider=provider or os.getenv("COPILOT_LLM_PROVIDER", "ollama"),
         ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://localhost:11434"),
         ollama_model=os.getenv("OLLAMA_MODEL", "llama3.1:8b"),
         ollama_temperature=float(os.getenv("OLLAMA_TEMPERATURE", "0.0")),
@@ -523,28 +597,46 @@ def main() -> int:
         openai_model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
     )
 
-    service = CopilotService(
-        dataset_registry=registry,
-        query_service=safe_query_service,
-        llm_provider=llm_provider,
-        max_retries=2,
-    )
 
-    results = [
-        evaluate_case(
-            case=case,
-            service=service,
-            query_service=query_service,
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Evaluate Copilot SQL against reference results.")
+    parser.add_argument("--suite", choices=["baseline", "expanded"], default="baseline")
+    parser.add_argument("--provider", choices=["ollama", "gemini"], help="Use one provider without fallback")
+    parser.add_argument("--check-fixtures", action="store_true", help="Execute references without an LLM")
+    args = parser.parse_args()
+    schemas = load_suite(args.suite)
+    if args.check_fixtures:
+        check_fixtures(schemas)
+        return 0
+
+    llm_provider = build_eval_provider(args.provider)
+    results = []
+    by_schema = {}
+    for schema in schemas:
+        print(f"Evaluating {schema['name']} ({len(schema['cases'])} cases)", file=sys.stderr)
+        registry = build_registry(schema.get("tables"))
+        query_service = build_query_service(registry)
+        service = CopilotService(
+            dataset_registry=registry,
+            query_service=SafeQueryService(query_service),
+            llm_provider=llm_provider,
+            max_retries=2,
         )
-        for case in load_cases()
-    ]
+        schema_results = [
+            evaluate_case({**case, "schema": schema["name"]}, service, query_service)
+            for case in schema["cases"]
+        ]
+        results.extend(schema_results)
+        by_schema[schema["name"]] = build_summary(schema_results)
     summary = build_summary(results)
+    summary["by_schema"] = by_schema
 
     payload = {
         "metadata": {
             "timestamp_utc": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "provider": llm_provider.provider_name,
             "model": llm_provider.model_name,
+            "suite": args.suite,
             "evaluation_type": "production_query_service_execution_equivalence",
             "query_engine": "DataFusion",
             "sql_parser": "SQLGlot",

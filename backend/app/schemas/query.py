@@ -30,6 +30,7 @@ class DebugMetadata(BaseModel):
     engine: str | None = None
     error_origin: str | None = None
     features: list[str] | None = None
+    timings_ms: dict[str, float] | None = None
 
 class ErrorDebugDetail(BaseModel):
     stage: str

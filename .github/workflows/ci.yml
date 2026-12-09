@@ -4,8 +4,95 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   backend:
+    name: Backend and query benchmarks
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      LLM_PROVIDER: ollama
+      LOG_LEVEL: WARNING
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          path: candidate
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: candidate/backend/pyproject.toml
+
+      - name: Install backend and test dependencies
+        working-directory: candidate
+        run: |
+          python - <<'PY'
+          import subprocess
+          import sys
+          import tomllib
+          from pathlib import Path
+
+          config = tomllib.loads(Path("backend/pyproject.toml").read_text())
+          packages = config["project"]["dependencies"] + config["dependency-groups"]["dev"]
+          subprocess.check_call([sys.executable, "-m", "pip", "install", *packages])
+          PY
+
+      - name: Run backend tests
+        working-directory: candidate/backend
+        run: python -m pytest -q
+
+      - name: Check reference SQL offline
+        working-directory: candidate
+        env:
+          PYTHONPATH: ${{ github.workspace }}/candidate/backend
+        run: |
+          python scripts/run_copilot_execution_eval.py --check-fixtures
+          python scripts/run_copilot_execution_eval.py --suite expanded --check-fixtures
+
+      - name: Check out pull request base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+
+      - name: Check for large benchmark regressions
+        if: github.event_name == 'pull_request'
+        working-directory: candidate
+        shell: bash
+        run: |
+          reports="$RUNNER_TEMP/query-benchmarks"
+          harness="$GITHUB_WORKSPACE/candidate/scripts/benchmark_queries.py"
+          baseline="$GITHUB_WORKSPACE/baseline"
+
+          measure_pair() {
+            (cd "$baseline" && PYTHONPATH="$baseline/backend" python "$harness" \
+              --summary-only "$reports/$1/baseline.json")
+            PYTHONPATH="$PWD/backend" python "$harness" \
+              --summary-only "$reports/$1/candidate.json"
+          }
+
+          compare_pair() {
+            python scripts/check_benchmark_regression.py \
+              "$reports/$1/baseline.json" "$reports/$1/candidate.json" 50 75 --minimum-ms 3
+          }
+
+          measure_pair first
+          if ! compare_pair first; then
+            echo "Repeating both benchmarks to check for runner noise."
+            measure_pair retry
+            compare_pair retry
+          fi
+
+      - name: Upload benchmark reports
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: query-benchmarks
+          path: ${{ runner.temp }}/query-benchmarks/
+          if-no-files-found: ignore

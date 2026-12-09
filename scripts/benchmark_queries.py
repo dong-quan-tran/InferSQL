@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import asyncio
 import csv
 import json
@@ -24,7 +25,6 @@ from app.main import app
 
 
 OUTPUT_DIR = Path("benchmark_results")
-OUTPUT_DIR.mkdir(exist_ok=True)
 
 ROW_SIZES = [1_000, 10_000, 100_000, 1_000_000]
 RNG = random.Random(12345)
@@ -147,10 +147,10 @@ def _table_exists(registry, name: str) -> bool:
         return False
 
 
-def seed_benchmark_datasets() -> None:
+def seed_benchmark_datasets(row_sizes: list[int] | None = None) -> None:
     registry = app.state.dataset_registry
 
-    for rows in ROW_SIZES:
+    for rows in ROW_SIZES if row_sizes is None else row_sizes:
         prices_name = f"prices_bench_{rows}"
         fundamentals_name = f"fundamentals_bench_{rows}"
         symbols = _build_symbols(rows)
@@ -319,13 +319,14 @@ def _print_result(result: BenchmarkResult) -> None:
         print(json.dumps(result.sample_debug, indent=2))
 
 
-def _write_summary_json(metadata: dict[str, Any], results: list[BenchmarkResult]) -> Path:
-    run_id = metadata["run_id"]
-    output_path = OUTPUT_DIR / f"benchmark_summary_{run_id}.json"
+def _write_summary_json(
+    metadata: dict[str, Any], results: list[BenchmarkResult], output_path: Path
+) -> Path:
     payload = {
         "metadata": metadata,
         "results": [result.summary_dict() for result in results],
     }
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return output_path
 
@@ -410,7 +411,7 @@ def _write_summary_csv(run_id: str, results: list[BenchmarkResult]) -> Path:
     return output_path
 
 
-async def main() -> None:
+async def main(summary_only: Path | None = None) -> None:
     iterations = 20
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     metadata = _build_run_metadata(iterations=iterations, run_id=run_id)
@@ -440,14 +441,21 @@ async def main() -> None:
     for result in results:
         _print_result(result)
 
-    summary_json_path = _write_summary_json(metadata, results)
+    summary_path = summary_only or OUTPUT_DIR / f"benchmark_summary_{run_id}.json"
+    summary_json_path = _write_summary_json(metadata, results, summary_path)
+    print(f"\nSaved summary JSON   to: {summary_json_path}")
+    if summary_only is not None:
+        return
+
     summary_csv_path = _write_summary_csv(run_id, results)
     iterations_csv_path = _write_iterations_csv(run_id, results)
 
-    print(f"\nSaved summary JSON   to: {summary_json_path}")
     print(f"Saved summary CSV    to: {summary_csv_path}")
     print(f"Saved iterations CSV to: {iterations_csv_path}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description="Benchmark the query API in process.")
+    parser.add_argument("--summary-only", type=Path, help="Write only the summary JSON to this path")
+    args = parser.parse_args()
+    asyncio.run(main(args.summary_only))

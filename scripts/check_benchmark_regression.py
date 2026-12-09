@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+import argparse
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
@@ -42,31 +42,23 @@ def _metadata(summary: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
-    if len(sys.argv) < 3:
-        print(
-            "Usage: python scripts/check_benchmark_regression.py "
-            "<baseline_summary.json> <candidate_summary.json> "
-            "[mean_threshold_pct] [p95_threshold_pct]"
-        )
-        raise SystemExit(1)
-
-    baseline_path = sys.argv[1]
-    candidate_path = sys.argv[2]
-
-    mean_threshold = (
-        float(sys.argv[3]) if len(sys.argv) >= 4 else DEFAULT_THRESHOLDS["mean_ms"]
-    )
-    p95_threshold = (
-        float(sys.argv[4]) if len(sys.argv) >= 5 else DEFAULT_THRESHOLDS["p95_ms"]
-    )
+    parser = argparse.ArgumentParser(description="Check query latency against a benchmark baseline.")
+    parser.add_argument("baseline_path")
+    parser.add_argument("candidate_path")
+    parser.add_argument("mean_threshold", nargs="?", type=float, default=DEFAULT_THRESHOLDS["mean_ms"])
+    parser.add_argument("p95_threshold", nargs="?", type=float, default=DEFAULT_THRESHOLDS["p95_ms"])
+    parser.add_argument("--minimum-ms", type=float, default=0.0, help="Ignore smaller absolute changes")
+    args = parser.parse_args()
+    mean_threshold = args.mean_threshold
+    p95_threshold = args.p95_threshold
 
     thresholds = {
         "mean_ms": mean_threshold,
         "p95_ms": p95_threshold,
     }
 
-    baseline = _load_summary(baseline_path)
-    candidate = _load_summary(candidate_path)
+    baseline = _load_summary(args.baseline_path)
+    candidate = _load_summary(args.candidate_path)
 
     baseline_results = _index_results(baseline)
     candidate_results = _index_results(candidate)
@@ -82,6 +74,8 @@ def main() -> None:
     print(f"Candidate run:  {candidate_meta.get('run_id', 'unknown')}")
     print(f"Candidate git:  {candidate_meta.get('git_commit_sha', 'unknown')}")
     print(f"Thresholds:     mean <= {mean_threshold:.2f}%, p95 <= {p95_threshold:.2f}%")
+    if args.minimum_ms:
+        print(f"Ignore slowdowns below {args.minimum_ms:g} ms")
     print()
 
     common_endpoints = sorted(set(baseline_results) & set(candidate_results))
@@ -102,7 +96,7 @@ def main() -> None:
             change_pct = _pct_change(baseline_value, candidate_value)
             status = "PASS"
 
-            if change_pct > threshold_pct:
+            if change_pct > threshold_pct and candidate_value - baseline_value >= args.minimum_ms:
                 status = "FAIL"
                 failures.append(
                     f"{endpoint_name} {metric} regressed by {_fmt_pct(change_pct)} "

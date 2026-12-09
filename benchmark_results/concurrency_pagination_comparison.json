@@ -1,0 +1,463 @@
+{
+  "note": "The baseline disables the DataFusion row cap. All other code and settings are identical.",
+  "mixed_runs": [
+    {
+      "baseline": {
+        "started_at_utc": "2026-12-08T11:38:20.886133-06:00",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "python_version": "3.12.14",
+        "transport": "loopback HTTP, single Uvicorn worker",
+        "dataset_rows_per_table": 1000000,
+        "query_shapes": [
+          "filter_project_limit",
+          "aggregate_group_by",
+          "order_by_limit",
+          "join"
+        ],
+        "results": [
+          {
+            "concurrency": 8,
+            "requests": 100,
+            "successful_requests": 100,
+            "successful_requests_per_second": 86.59,
+            "p50_ms": 71.678,
+            "p95_ms": 201.194,
+            "error_rate": 0.0,
+            "errors": {}
+          }
+        ]
+      },
+      "optimized": {
+        "started_at_utc": "2026-12-08T11:38:24.923926-06:00",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "python_version": "3.12.14",
+        "transport": "loopback HTTP, single Uvicorn worker",
+        "dataset_rows_per_table": 1000000,
+        "query_shapes": [
+          "filter_project_limit",
+          "aggregate_group_by",
+          "order_by_limit",
+          "join"
+        ],
+        "results": [
+          {
+            "concurrency": 8,
+            "requests": 100,
+            "successful_requests": 100,
+            "successful_requests_per_second": 111.45,
+            "p50_ms": 68.745,
+            "p95_ms": 102.465,
+            "error_rate": 0.0,
+            "errors": {}
+          }
+        ]
+      }
+    },
+    {
+      "baseline": {
+        "started_at_utc": "2026-12-08T11:38:28.704256-06:00",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "python_version": "3.12.14",
+        "transport": "loopback HTTP, single Uvicorn worker",
+        "dataset_rows_per_table": 1000000,
+        "query_shapes": [
+          "filter_project_limit",
+          "aggregate_group_by",
+          "order_by_limit",
+          "join"
+        ],
+        "results": [
+          {
+            "concurrency": 8,
+            "requests": 100,
+            "successful_requests": 100,
+            "successful_requests_per_second": 86.99,
+            "p50_ms": 77.261,
+            "p95_ms": 189.128,
+            "error_rate": 0.0,
+            "errors": {}
+          }
+        ]
+      },
+      "optimized": {
+        "started_at_utc": "2026-12-08T11:38:32.800191-06:00",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "python_version": "3.12.14",
+        "transport": "loopback HTTP, single Uvicorn worker",
+        "dataset_rows_per_table": 1000000,
+        "query_shapes": [
+          "filter_project_limit",
+          "aggregate_group_by",
+          "order_by_limit",
+          "join"
+        ],
+        "results": [
+          {
+            "concurrency": 8,
+            "requests": 100,
+            "successful_requests": 100,
+            "successful_requests_per_second": 103.67,
+            "p50_ms": 77.805,
+            "p95_ms": 115.309,
+            "error_rate": 0.0,
+            "errors": {}
+          }
+        ]
+      }
+    },
+    {
+      "baseline": {
+        "started_at_utc": "2026-12-08T11:38:36.802568-06:00",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "python_version": "3.12.14",
+        "transport": "loopback HTTP, single Uvicorn worker",
+        "dataset_rows_per_table": 1000000,
+        "query_shapes": [
+          "filter_project_limit",
+          "aggregate_group_by",
+          "order_by_limit",
+          "join"
+        ],
+        "results": [
+          {
+            "concurrency": 8,
+            "requests": 100,
+            "successful_requests": 100,
+            "successful_requests_per_second": 91.7,
+            "p50_ms": 72.106,
+            "p95_ms": 188.383,
+            "error_rate": 0.0,
+            "errors": {}
+          }
+        ]
+      },
+      "optimized": {
+        "started_at_utc": "2026-12-08T11:38:40.703384-06:00",
+        "platform": "Windows-11-10.0.26300-SP0",
+        "python_version": "3.12.14",
+        "transport": "loopback HTTP, single Uvicorn worker",
+        "dataset_rows_per_table": 1000000,
+        "query_shapes": [
+          "filter_project_limit",
+          "aggregate_group_by",
+          "order_by_limit",
+          "join"
+        ],
+        "results": [
+          {
+            "concurrency": 8,
+            "requests": 100,
+            "successful_requests": 100,
+            "successful_requests_per_second": 109.03,
+            "p50_ms": 68.677,
+            "p95_ms": 135.763,
+            "error_rate": 0.0,
+            "errors": {}
+          }
+        ]
+      }
+    }
+  ],
+  "per_shape_baseline": {
+    "started_at_utc": "2026-12-08T11:36:48.252941-06:00",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python_version": "3.12.14",
+    "transport": "loopback HTTP, single Uvicorn worker",
+    "dataset_rows_per_table": 1000000,
+    "query_shapes": [
+      "filter_project_limit",
+      "aggregate_group_by",
+      "order_by_limit",
+      "join"
+    ],
+    "results": [
+      {
+        "concurrency": 1,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 258.0,
+        "p50_ms": 3.794,
+        "p95_ms": 4.226,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.459,
+          "engine": 0.74,
+          "response_plan": 0.331,
+          "outside_service": 2.266
+        },
+        "query_shape": "filter_project_limit"
+      },
+      {
+        "concurrency": 1,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 27.27,
+        "p50_ms": 35.401,
+        "p95_ms": 44.158,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.946,
+          "engine": 28.979,
+          "response_plan": 0.712,
+          "outside_service": 4.699
+        },
+        "query_shape": "aggregate_group_by"
+      },
+      {
+        "concurrency": 1,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 118.61,
+        "p50_ms": 7.981,
+        "p95_ms": 10.206,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.845,
+          "engine": 2.808,
+          "response_plan": 0.519,
+          "outside_service": 3.752
+        },
+        "query_shape": "order_by_limit"
+      },
+      {
+        "concurrency": 1,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 34.54,
+        "p50_ms": 28.234,
+        "p95_ms": 32.368,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 1.53,
+          "engine": 22.198,
+          "response_plan": 0.059,
+          "outside_service": 4.632
+        },
+        "query_shape": "join"
+      },
+      {
+        "concurrency": 8,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 148.63,
+        "p50_ms": 54.594,
+        "p95_ms": 72.245,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.868,
+          "engine": 9.441,
+          "response_plan": 0.601,
+          "outside_service": 39.927
+        },
+        "query_shape": "filter_project_limit"
+      },
+      {
+        "concurrency": 8,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 42.38,
+        "p50_ms": 184.789,
+        "p95_ms": 264.989,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 1.366,
+          "engine": 131.163,
+          "response_plan": 2.212,
+          "outside_service": 38.204
+        },
+        "query_shape": "aggregate_group_by"
+      },
+      {
+        "concurrency": 8,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 146.75,
+        "p50_ms": 51.165,
+        "p95_ms": 79.715,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.849,
+          "engine": 9.433,
+          "response_plan": 0.533,
+          "outside_service": 38.366
+        },
+        "query_shape": "order_by_limit"
+      },
+      {
+        "concurrency": 8,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 54.07,
+        "p50_ms": 136.68,
+        "p95_ms": 221.435,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 1.923,
+          "engine": 99.321,
+          "response_plan": 0.094,
+          "outside_service": 32.381
+        },
+        "query_shape": "join"
+      }
+    ]
+  },
+  "per_shape_optimized": {
+    "started_at_utc": "2026-12-08T11:37:16.134303-06:00",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "python_version": "3.12.14",
+    "transport": "loopback HTTP, single Uvicorn worker",
+    "dataset_rows_per_table": 1000000,
+    "query_shapes": [
+      "filter_project_limit",
+      "aggregate_group_by",
+      "order_by_limit",
+      "join"
+    ],
+    "results": [
+      {
+        "concurrency": 1,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 230.19,
+        "p50_ms": 4.134,
+        "p95_ms": 5.503,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.489,
+          "engine": 0.808,
+          "response_plan": 0.351,
+          "outside_service": 2.455
+        },
+        "query_shape": "filter_project_limit"
+      },
+      {
+        "concurrency": 1,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 31.96,
+        "p50_ms": 30.367,
+        "p95_ms": 35.314,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 1.012,
+          "engine": 23.682,
+          "response_plan": 0.885,
+          "outside_service": 4.868
+        },
+        "query_shape": "aggregate_group_by"
+      },
+      {
+        "concurrency": 1,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 110.82,
+        "p50_ms": 8.482,
+        "p95_ms": 11.802,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.88,
+          "engine": 3.022,
+          "response_plan": 0.538,
+          "outside_service": 3.998
+        },
+        "query_shape": "order_by_limit"
+      },
+      {
+        "concurrency": 1,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 55.15,
+        "p50_ms": 17.775,
+        "p95_ms": 20.241,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 1.56,
+          "engine": 11.477,
+          "response_plan": 0.063,
+          "outside_service": 4.69
+        },
+        "query_shape": "join"
+      },
+      {
+        "concurrency": 8,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 138.41,
+        "p50_ms": 56.289,
+        "p95_ms": 79.611,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.883,
+          "engine": 7.594,
+          "response_plan": 0.629,
+          "outside_service": 45.418
+        },
+        "query_shape": "filter_project_limit"
+      },
+      {
+        "concurrency": 8,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 45.41,
+        "p50_ms": 166.492,
+        "p95_ms": 252.166,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 1.396,
+          "engine": 96.785,
+          "response_plan": 0.975,
+          "outside_service": 60.352
+        },
+        "query_shape": "aggregate_group_by"
+      },
+      {
+        "concurrency": 8,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 133.74,
+        "p50_ms": 53.268,
+        "p95_ms": 108.032,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 0.853,
+          "engine": 11.53,
+          "response_plan": 0.545,
+          "outside_service": 39.996
+        },
+        "query_shape": "order_by_limit"
+      },
+      {
+        "concurrency": 8,
+        "requests": 80,
+        "successful_requests": 80,
+        "successful_requests_per_second": 80.8,
+        "p50_ms": 95.524,
+        "p95_ms": 134.919,
+        "error_rate": 0.0,
+        "errors": {},
+        "stage_p50_ms": {
+          "validation": 1.875,
+          "engine": 39.403,
+          "response_plan": 0.076,
+          "outside_service": 50.676
+        },
+        "query_shape": "join"
+      }
+    ]
+  }
+}
