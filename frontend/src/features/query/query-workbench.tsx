@@ -110,17 +110,6 @@ export function QueryWorkbench({
 
     const executeMutation = useMutation<ExecuteResponse, Error, ExecuteRequest>({
         mutationFn: executeSql,
-        onSuccess: (data, variables) => {
-            setActiveTab("execute");
-            setLastExecution({ data, request: variables });
-            if (variables.offset === 0) {
-                onSaveSnippetSnapshot(variables.sql, { execute: data });
-            }
-        },
-        onError: (error, variables) => {
-            setActiveTab("error");
-            onSaveSnippetSnapshot(variables.sql, { error: extractErrorPayload(error) });
-        },
     });
 
     const latestError =
@@ -157,9 +146,25 @@ export function QueryWorkbench({
         runner();
     }
 
+    function runExecution(request: ExecuteRequest) {
+        executeMutation.mutate(request, {
+            onSuccess: (data, variables) => {
+                setActiveTab("execute");
+                setLastExecution({ data, request: variables });
+                if (variables.offset === 0) {
+                    onSaveSnippetSnapshot(variables.sql, { execute: data });
+                }
+            },
+            onError: (error, variables) => {
+                setActiveTab("error");
+                onSaveSnippetSnapshot(variables.sql, { error: extractErrorPayload(error) });
+            },
+        });
+    }
+
     function loadResultPage(offset: number) {
         if (lastExecution && !executeMutation.isPending) {
-            executeMutation.mutate({ ...lastExecution.request, offset });
+            runExecution({ ...lastExecution.request, offset });
         }
     }
 
@@ -177,7 +182,7 @@ export function QueryWorkbench({
                     onPlan={() => handleRun("plan", () => planMutation.mutate({ sql }))}
                     onExecute={() =>
                         handleRun("execute", () =>
-                            executeMutation.mutate({ sql, limit: RESULT_PAGE_SIZE, offset: 0 })
+                            runExecution({ sql, limit: RESULT_PAGE_SIZE, offset: 0 })
                         )
                     }
                     isValidating={validateMutation.isPending}
