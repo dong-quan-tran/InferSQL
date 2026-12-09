@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Request } from "@playwright/test";
 
 test("navigates both pages of a 125-row query", async ({ page }) => {
@@ -27,6 +28,14 @@ test("navigates both pages of a 125-row query", async ({ page }) => {
     await expect(rows).toHaveCount(25);
     await expect(previous).toBeEnabled();
     await expect(next).toBeDisabled();
+
+    const downloadStarted = page.waitForEvent("download");
+    await results.getByRole("button", { name: "Export all results" }).click();
+    const download = await downloadStarted;
+    const csv = await readFile(await download.path(), "utf8");
+    const symbols = ["AAPL", "AMZN", "GOOGL", "MSFT", "NVDA"];
+    const expected = symbols.flatMap((a) => symbols.flatMap((b) => symbols.map((c) => [a, b, c].join(","))));
+    expect(csv.trimEnd().split(/\r?\n/)).toEqual(["a_symbol,b_symbol,c_symbol", ...expected]);
 
     await previous.click();
     await expect(results.getByText("Rows 1–100 · 3 columns")).toBeVisible();

@@ -286,6 +286,7 @@ export function QueryWorkbench({
 
                 <ResultTable
                     title="Latest execute rows"
+                    exportSql={lastExecution?.request.sql}
                     columns={lastExecution?.data.columns ?? []}
                     rows={lastExecution?.data.rows ?? []}
                     pagination={lastExecution ? {

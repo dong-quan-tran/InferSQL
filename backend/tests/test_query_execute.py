@@ -1125,3 +1125,20 @@ def test_query_execute_debug_metadata_on_internal_engine_failure(
     assert debug["stage"] == "error"
     assert debug["engine"] == "datafusion"
     assert debug["error_origin"] == "engine_execution"
+
+
+def test_query_export_includes_headers_for_empty_results(client: TestClient) -> None:
+    response = client.post(
+        "/query/export", data={"sql": "SELECT symbol FROM prices WHERE symbol = 'MISSING'"}
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-disposition"] == 'attachment; filename="infersql-results.csv"'
+    assert response.text == "symbol\r\n"
+
+
+def test_query_export_rejects_invalid_sql(client: TestClient) -> None:
+    response = client.post("/query/export", data={"sql": "SELECT missing_column FROM prices"})
+
+    assert response.status_code == 400
+    assert "content-disposition" not in response.headers

@@ -1,4 +1,4 @@
-import { apiPost } from "../../lib/api/client";
+import { API_BASE_URL, apiPost } from "../../lib/api/client";
 import type {
     ExecuteResponse,
     PlanResponse,
@@ -30,3 +30,4 @@ export function executeSql({ sql, limit, offset }: ExecuteRequest) {
     });
     return apiPost<ExecuteResponse, SqlRequest>("/query/execute?" + params, { sql });
 }
+export const queryExportUrl = API_BASE_URL + "/query/export";

@@ -8,6 +8,7 @@ import pyarrow as pa
 from sqlglot import exp
 
 import hashlib
+from collections.abc import Iterator
 
 from app.core.catalog.registry import DatasetNotFoundError, DatasetRegistry
 from app.core.engine.parser import QueryParser
@@ -421,6 +422,28 @@ class QueryService:
 
         return response
 
+    @staticmethod
+    def _require_valid_query(summary: ValidationSummary) -> None:
+        if not summary.is_valid and summary.errors:
+            message = summary.errors[0]
+            if "Invalid SQL syntax" in message:
+                raise InvalidQuerySyntaxError(message)
+            if message.startswith("Unknown dataset"):
+                raise UnknownDatasetError(message)
+            if message.startswith("Unknown column"):
+                raise UnknownColumnError(message)
+            raise UnsupportedQueryError(message)
+
+    def export_csv(self, sql: str) -> Iterator[str]:
+        expression, summary = self._analyze_query(sql)
+        if not isinstance(expression, exp.Query):
+            raise UnsupportedQueryError("Only SELECT queries can be exported")
+        self._require_valid_query(summary)
+        try:
+            return self.datafusion_runner.stream_csv(summary.normalized_sql)
+        except Exception as exc:
+            raise self._map_datafusion_error(exc) from exc
+
     def execute(
         self,
         sql: str,
@@ -438,15 +461,7 @@ class QueryService:
 
         expression, summary = self._analyze_query(sql)
 
-        if not summary.is_valid and summary.errors:
-            message = summary.errors[0]
-            if "Invalid SQL syntax" in message:
-                raise InvalidQuerySyntaxError(message)
-            if message.startswith("Unknown dataset"):
-                raise UnknownDatasetError(message)
-            if message.startswith("Unknown column"):
-                raise UnknownColumnError(message)
-            raise UnsupportedQueryError(message)
+        self._require_valid_query(summary)
 
         normalized_sql = summary.normalized_sql
         validated_at = time.perf_counter()

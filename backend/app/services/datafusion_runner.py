@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import csv
 import sys
+from collections.abc import Iterator
+from io import StringIO
 from typing import Any
 
 import pyarrow as pa
 from app.core.catalog.registry import DatasetRegistry
 from app.schemas.query import ExecutionResult
-from datafusion import SessionContext
+from datafusion import SessionContext, SQLOptions
 
 
 class DataFusionRunner:
@@ -33,6 +36,25 @@ class DataFusionRunner:
             return pa.table({})
 
         return pa.Table.from_batches(batches)
+
+    def stream_csv(self, sql: str) -> Iterator[str]:
+        options = SQLOptions().with_allow_ddl(False).with_allow_dml(False).with_allow_statements(False)
+        frame = self._build_context().sql(sql, options=options)
+        stream = frame.execute_stream()
+        return self._csv_chunks(frame.schema().names, stream)
+
+    @staticmethod
+    def _csv_chunks(columns, stream) -> Iterator[str]:
+        buffer = StringIO(newline="")
+        writer = csv.writer(buffer)
+        writer.writerow(columns)
+        yield buffer.getvalue()
+        for result in stream:
+            batch = result.to_pyarrow()
+            buffer.seek(0)
+            buffer.truncate()
+            writer.writerows(zip(*(column.to_pylist() for column in batch.columns), strict=True))
+            yield buffer.getvalue()
 
     def run_table(self, sql: str) -> pa.Table:
         return self._collect_table(sql)

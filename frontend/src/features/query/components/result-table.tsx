@@ -1,7 +1,11 @@
+import { useRef, useState } from "react";
+import { queryExportUrl } from "../api";
+
 type ResultTableProps = {
     columns: string[];
     rows: Record<string, unknown>[];
     title?: string;
+    exportSql?: string;
     pagination?: {
         offset: number;
         hasMore: boolean;
@@ -57,8 +61,12 @@ export function ResultTable({
     columns,
     rows,
     title = "Result table",
+    exportSql,
     pagination,
 }: ResultTableProps) {
+    const submittedExport = useRef(false);
+    const [exportFailed, setExportFailed] = useState(false);
+
     if (!columns.length && !pagination?.offset) {
         return (
             <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">
@@ -102,8 +110,38 @@ export function ResultTable({
                             ? "Export page CSV"
                             : "Export CSV"}
                     </button>
+                    {exportSql && (
+                        <form
+                            action={queryExportUrl}
+                            method="post"
+                            target="infersql-csv-download"
+                            onSubmit={() => {
+                                submittedExport.current = true;
+                                setExportFailed(false);
+                            }}
+                        >
+                            <input type="hidden" name="sql" value={exportSql} />
+                            <button type="submit" className={resultButtonClass}>
+                                Export all results
+                            </button>
+                            <iframe
+                                hidden
+                                name="infersql-csv-download"
+                                title="CSV download"
+                                onLoad={() => {
+                                    if (submittedExport.current) setExportFailed(true);
+                                }}
+                            />
+                        </form>
+                    )}
                 </div>
             </div>
+
+            {exportFailed && (
+                <p role="alert" className="mb-3 text-sm text-rose-300">
+                    CSV download failed. Run the query again and retry.
+                </p>
+            )}
 
             {!rows.length ? (
                 <div className="rounded-lg border border-slate-800 bg-slate-950 p-4 text-sm text-slate-400">

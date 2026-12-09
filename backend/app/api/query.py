@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
+from fastapi.responses import StreamingResponse
 
 from app.api.dependencies import get_query_service
 from app.schemas.query import (
@@ -130,4 +131,22 @@ def execute_query(
         debug=debug,
         limit=limit,
         offset=offset,
+    )
+
+@router.post(
+    "/query/export",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/csv": {}}}, **ERROR_RESPONSES},
+)
+def export_query(
+    sql: Annotated[str, Form()],
+    query_service: Annotated[QueryService, Depends(get_query_service)],
+) -> StreamingResponse:
+    return StreamingResponse(
+        query_service.export_csv(sql),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": 'attachment; filename="infersql-results.csv"',
+            "Cache-Control": "no-store",
+        },
     )
