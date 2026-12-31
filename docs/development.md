@@ -6,11 +6,7 @@ InferSQL is a small, test-backed SQL engine and frontend workbench built around 
 
 ## Local backend setup
 
-```bash
-python -m venv .venv
-. .venv/Scripts/activate  # or: source .venv/bin/activate on Unix
-pip install -r requirements.txt
-```
+Follow the [quick start](../README.md#quick-start) to install the backend and development dependencies. Run the commands below from `backend/` with the virtual environment active unless a different directory is specified.
 
 ---
 
@@ -528,7 +524,7 @@ To run the live copilot eval script (local provider example):
 
 ```bash
 COPILOT_LLM_PROVIDER=ollama OLLAMA_MODEL=llama3.1 \
-python scripts/run_copilot_live_eval.py
+python ../scripts/run_copilot_live_eval.py
 ```
 
 ---
@@ -551,6 +547,8 @@ The script runs query shapes such as:
 Each workload is executed multiple times against the ASGI app in-process, using the seeded registry instance.
 
 ### Running the benchmark
+
+Run from the repository root with the virtual environment active.
 
 ```bash
 python scripts/benchmark_queries.py
@@ -610,6 +608,6 @@ High-level:
   - F8: observability (debug metadata summary, benchmark viewer)
   - F9: polish (shortcuts, responsive layout, README, demo screenshots)
 
-Details for frontend behavior and phases live in `frontend/README.md` and `todo.md`. When you change backend contracts, update those files alongside this one.
+See the [workbench guide](../frontend/README.md) for current behavior and the [roadmap](../README.md#roadmap) for planned changes.
 
 ---

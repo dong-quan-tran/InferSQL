@@ -20,8 +20,10 @@ InferSQL Frontend is the demo-ready UI for exploring datasets, writing SQL, insp
 
 ## Run locally
 
+Start the [API](../README.md#start-the-api) first. In a second terminal, run these commands from `frontend/` using Node.js 24.
+
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 

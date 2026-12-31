@@ -43,11 +43,10 @@ FastAPI response: SQL, rows, plans, assumptions, retries, and debug metadata
 
 ### Requirements
 
-- Python 3.10+
+- Python 3.11+ (CI uses 3.12)
 - Git
 - Recommended: virtual environment
-- Node.js and npm for the React workbench
-- Optional: Docker for containerized runs
+- Node.js 24 and npm for the React workbench
 - Optional: Ollama, Gemini, or OpenAI configuration for the Copilot
 
 ### Clone the repository
@@ -84,8 +83,8 @@ source .venv/bin/activate
 
 ```bash
 cd backend
-pip install --upgrade pip
-pip install -r requirements.txt
+python -m pip install --upgrade pip
+python -m pip install --group dev -e .
 ```
 
 ### Run tests
@@ -117,11 +116,11 @@ The application reads configuration from environment variables and `.env` when p
 
 InferSQL includes a Vite, React, and TypeScript workbench that uses the backend APIs.
 
-From the project root:
+In a second terminal, from the project root:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -271,7 +270,7 @@ The production-backed evaluator compares generated-query outputs with reference 
 
 The expanded suite has 100 synthetic prompts across retail, transit, energy, and support. It includes 80 reference queries and 20 prompts that test clarification, unsupported requests, or read-only policy. Expanded cases compare values without requiring exact column aliases.
 
-From `backend/`, with the backend on `PYTHONPATH`:
+From `backend/` with the virtual environment active:
 
 ```bash
 python ../scripts/run_copilot_execution_eval.py --suite expanded --check-fixtures
@@ -385,48 +384,17 @@ GitHub Actions runs the backend tests and checks reference SQL in both Copilot s
 
 The query workbench also has a Chromium test for paging through a 125-row result. From `frontend/`, install dependencies and Chromium (`npm ci` and `npx playwright install chromium`), build with `npm run build`, then run `npm run test:e2e` with the Python backend dependencies available. The test starts both local servers and makes no LLM calls.
 
-## Project structure
+## Repository guide
 
-```text
-backend/
-  app/
-    api/
-      dependencies.py
-      query.py
-      ...
-    core/
-      catalog/
-        registry.py
-      engine/
-        parser.py
-        physical_planner.py
-      error_handlers.py
-      lifespan.py
-      middleware.py
-      settings.py
-    schemas/
-    services/
-      copilot_intent_guard.py
-      copilot_schema_context.py
-      copilot_schema_selector.py
-      copilot_service.py
-      datafusion_runner.py
-      query_compiler.py
-      query_runner.py
-      query_service.py
-      llm/
-  benchmarks/
-    baselines/
-      copilot_execution_eval_33_case_baseline.json
-  tests/
-    fixtures/
-      copilot_eval_cases.json
-      copilot_execution_eval_cases.json
-frontend/
-scripts/
-  benchmark_queries.py
-  run_copilot_execution_eval.py
-```
+| Location | Contents |
+| --- | --- |
+| [Backend](backend/) | FastAPI app, query engine, Copilot and tests |
+| [Frontend](frontend/README.md) | Workbench setup and keyboard shortcuts |
+| [Scripts](scripts/) | SQL benchmarks and Copilot evaluations |
+| [Baselines](backend/benchmarks/baselines/) | Saved Copilot measurements |
+| [Development guide](docs/development.md) | API contracts, testing and benchmarks |
+| [Architecture](docs/Blueprint.md) | Design decisions and longer-term milestones |
+| [Archive](docs/archive/) | Earlier plans and progress logs |
 
 ## Development commands
 
@@ -447,14 +415,14 @@ python scripts/benchmark_queries.py
 
 ## Roadmap
 
-Near-term work focuses on measurement, reliability, and reproducibility rather than unsupported feature breadth:
+Start with the existing 33-case Copilot baseline. Measuring each stage will help identify where a typical query spends its time and whether a change improves results.
 
-- Add stage-level Copilot telemetry for intent guard, schema selection, schema context, LLM generation, validation, execution, and end-to-end timing.
-- Generate concise Markdown reports from evaluation JSON artifacts.
-- Add baseline comparison and category-level regression checks.
-- Measure repeated evaluation runs to quantify local-model variance.
-- Evaluate retrieval-grounded schema context against the current schema-selection baseline.
-- Improve Docker setup, architecture documentation, and the end-to-end demo experience.
+1. Record time spent checking intent, selecting and describing tables, generating SQL, validating it and executing it. Include total elapsed time.
+2. Generate a Markdown report from each evaluation and compare results by category against the saved baseline.
+3. Repeat runs with the same model and prompts to measure how much results vary.
+4. Compare retrieval-based schema selection with the current selector using the same prompts and timing metrics.
+
+Other planned work includes evaluating Monaco for the SQL editor and providing a reproducible Docker demo.
 
 ## Author
 
