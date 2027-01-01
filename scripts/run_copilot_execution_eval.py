@@ -8,10 +8,10 @@ import time
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 import pyarrow as pa
-
 from app.core.catalog.registry import (
     DatasetColumnMetadata,
     DatasetMetadata,
@@ -28,13 +28,13 @@ from app.core.exceptions import (
     UnsupportedQueryError,
 )
 from app.core.settings import get_settings
+from app.services.copilot_report import render_report
 from app.services.copilot_service import CopilotService
 from app.services.llm.base import LLMProvider
 from app.services.llm.factory import build_llm_provider
 from app.services.query_compiler import QueryCompiler
 from app.services.query_runner import QueryRunner
 from app.services.query_service import QueryService
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_ROOT = PROJECT_ROOT / "backend"
@@ -273,10 +273,12 @@ def evaluate_case(
     service: CopilotService,
     query_service: QueryService,
 ) -> dict[str, Any]:
+    stage_ms: dict[str, float] = {}
     started = time.perf_counter()
     try:
         result = service.query(
             case["question"],
+            stage_ms=stage_ms,
             execute=case.get("execute", True),
             request_id=f"copilot-execution-eval-{case['id']}",
         )
@@ -299,6 +301,7 @@ def evaluate_case(
             "failure_reason": f"candidate execution failed: {type(exc).__name__}: {exc}",
             "attempts": None,
             "repaired": False,
+            "stage_ms": stage_ms,
             "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
         }
     total_ms = round((time.perf_counter() - started) * 1000.0, 3)
@@ -319,6 +322,7 @@ def evaluate_case(
         "assumptions": result.candidate.assumptions,
         "validation_errors": result.validation.errors,
         "elapsed_ms": total_ms,
+        "stage_ms": stage_ms,
         "reference_sql": case.get("reference_sql"),
         "expected_columns": None,
         "actual_columns": None,
@@ -492,7 +496,22 @@ def build_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
         index = max(0, min(len(values) - 1, round((len(values) - 1) * fraction)))
         return round(values[index], 3)
 
+    samples: dict[str, list[float]] = {}
+    for result in results:
+        for stage, duration in result.get("stage_ms", {}).items():
+            samples.setdefault(stage, []).append(duration)
+    for values in samples.values():
+        values.sort()
+
     return {
+        "stage_ms": {
+            stage: {
+                "count": len(values),
+                "median": round(median(values), 3),
+                "p95": percentile(values, 0.95),
+            }
+            for stage, values in samples.items()
+        },
         "total_cases": total,
         "passed_cases": passed,
         "failed_cases": total - passed,
@@ -535,7 +554,7 @@ def build_summary(results: list[dict[str, Any]]) -> dict[str, Any]:
             else 0.0
         ),
         "latency_ms": {
-            "median": percentile(elapsed, 0.5),
+            "median": round(median(elapsed), 3) if elapsed else 0.0,
             "p95": percentile(elapsed, 0.95),
             "max": round(max(elapsed), 3) if elapsed else 0.0,
         },
@@ -603,7 +622,22 @@ def main() -> int:
     parser.add_argument("--suite", choices=["baseline", "expanded"], default="baseline")
     parser.add_argument("--provider", choices=["ollama", "gemini"], help="Use one provider without fallback")
     parser.add_argument("--check-fixtures", action="store_true", help="Execute references without an LLM")
+    parser.add_argument("--report", type=Path, help="Render saved execution JSON to stdout without an LLM")
+    parser.add_argument("--compare", type=Path, help="With --report, fail on category accuracy drops")
     args = parser.parse_args()
+    if args.report:
+        if args.check_fixtures or args.provider:
+            parser.error("--report reads saved results only")
+        try:
+            payload = json.loads(args.report.read_text(encoding="utf-8"))
+            baseline = json.loads(args.compare.read_text(encoding="utf-8")) if args.compare else None
+            report, regressions = render_report(payload, baseline)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            parser.error(f"Cannot report execution results: {exc}")
+        print(report, end="")
+        return int(bool(regressions))
+    if args.compare:
+        parser.error("--compare requires --report")
     schemas = load_suite(args.suite)
     if args.check_fixtures:
         check_fixtures(schemas)
@@ -647,13 +681,17 @@ def main() -> int:
     }
 
     ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     artifact_path = ARTIFACT_DIR / f"copilot_execution_eval_{timestamp}.json"
     artifact_path.write_text(
         json.dumps(payload, indent=2, default=str) + "\n",
         encoding="utf-8",
     )
 
+    report_path = artifact_path.with_suffix(".md")
+    report, _ = render_report(payload)
+    report_path.write_text(report, encoding="utf-8")
+    print(f"Saved report: {report_path}")
     print(json.dumps(payload, indent=2, default=str))
     print(f"\nSaved evaluation artifact: {artifact_path}")
 

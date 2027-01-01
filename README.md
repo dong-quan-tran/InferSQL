@@ -280,6 +280,22 @@ python ../scripts/run_copilot_execution_eval.py --suite expanded --provider gemi
 
 The fixture check runs without an LLM. The Ollama run needs a running server and the configured model. The Gemini run needs the optional `google-genai` package and `GEMINI_API_KEY`. Both live commands report accuracy and latency by schema, and each uses only the named provider.
 
+### Timing and comparing runs
+
+Each live execution evaluation writes JSON and a Markdown summary to `backend/artifacts/eval/`. JSON contains questions, SQL and results. Review it before sharing. The Markdown summary includes aggregate measurements only.
+
+Run these commands from `backend/` to inspect the saved finance baseline without a model. Replace `RUN` with the path printed by a new baseline evaluation to compare it.
+
+```bash
+BASE=benchmarks/baselines/copilot_execution_eval_33_case_baseline.json
+RUN="$BASE"
+python ../scripts/run_copilot_execution_eval.py --report "$RUN" --compare "$BASE"
+```
+
+Omit `--compare` to print a standalone report. Comparison exits with 1 if any category loses passes, 0 otherwise. Mismatched suites or case definitions exit with 2. Compare equivalent datasets and settings. The historical baseline has total latency only.
+
+Each case records `stage_ms` for the stages it reached. Skipped stages do not contribute zeros. Generation and validation include all attempts. The overall and per-schema summaries give sample counts, medians and p95s. End-to-end timing includes prompt construction and excludes the reference query. Timings are opt-in for evaluation and leave API responses unchanged.
+
 ### Latest execution baseline
 
 On September 3, 2026, local Ollama `llama3.1:8b` achieved:
@@ -296,7 +312,7 @@ On September 3, 2026, local Ollama `llama3.1:8b` achieved:
 
 The 33 curated cases span 10 categories: simple selection, synonyms, aggregates, ordering, joins, subqueries, set operations, hallucination resistance, ambiguous-request clarification, and read-only safety.
 
-The end-to-end latency figures above are dominated by local LLM generation on the benchmark machine; they are not DataFusion query-engine latency figures.
+These times cover the whole Copilot request. This historical run did not measure individual stages.
 
 The versioned baseline artifact is stored at:
 
@@ -392,6 +408,7 @@ The query workbench also has a Chromium test for paging through a 125-row result
 | [Frontend](frontend/README.md) | Workbench setup and keyboard shortcuts |
 | [Scripts](scripts/) | SQL benchmarks and Copilot evaluations |
 | [Baselines](backend/benchmarks/baselines/) | Saved Copilot measurements |
+| [Project handoff](docs/HANDOFF.md) | Current work, verification and next steps |
 | [Development guide](docs/development.md) | API contracts, testing and benchmarks |
 | [Architecture](docs/Blueprint.md) | Design decisions and longer-term milestones |
 | [Archive](docs/archive/) | Earlier plans and progress logs |
@@ -415,12 +432,12 @@ python scripts/benchmark_queries.py
 
 ## Roadmap
 
-Start with the existing 33-case Copilot baseline. Measuring each stage will help identify where a typical query spends its time and whether a change improves results.
+Read the [project handoff](docs/HANDOFF.md) before starting a new task.
 
-1. Record time spent checking intent, selecting and describing tables, generating SQL, validating it and executing it. Include total elapsed time.
-2. Generate a Markdown report from each evaluation and compare results by category against the saved baseline.
-3. Repeat runs with the same model and prompts to measure how much results vary.
-4. Compare retrieval-based schema selection with the current selector using the same prompts and timing metrics.
+- [x] Measure intent checks, schema selection, context building, generation, validation, execution and total latency in the execution evaluator.
+- [x] Save Markdown summaries with JSON and detect category regressions against compatible runs.
+- [ ] **Next** — Measure variation across repeated runs of the same model and finance suite. Track pass counts and latency spread before setting performance thresholds.
+- [ ] Compare retrieval-based schema selection with the current selector using the same prompts and timing metrics.
 
 Other planned work includes evaluating Monaco for the SQL editor and providing a reproducible Docker demo.
 

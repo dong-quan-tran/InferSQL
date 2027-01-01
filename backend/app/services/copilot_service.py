@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from time import perf_counter
 
 from app.core.catalog.registry import DatasetRegistry
 from app.schemas.copilot import (
@@ -15,8 +18,20 @@ from app.services.copilot_schema_selector import CopilotSchemaSelector
 from app.services.llm.base import LLMProvider
 from app.services.query_service import QueryService
 
-
 logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def _measure(timings: dict[str, float] | None, stage: str) -> Iterator[None]:
+    """Accumulate elapsed milliseconds across attempts, including failed calls."""
+    if timings is None:
+        yield
+        return
+    start = perf_counter()
+    try:
+        yield
+    finally:
+        timings[stage] = timings.get(stage, 0.0) + (perf_counter() - start) * 1000
 
 
 class CopilotService:
@@ -40,8 +55,11 @@ class CopilotService:
         question: str,
         execute: bool = False,
         request_id: str | None = None,
+        *,
+        stage_ms: dict[str, float] | None = None,
     ) -> CopilotQueryResponse:
-        intent_decision = self.intent_guard.evaluate(question)
+        with _measure(stage_ms, "intent_guard"):
+            intent_decision = self.intent_guard.evaluate(question)
         if not intent_decision.allowed:
             return self._blocked_response(
                 question=question,
@@ -50,7 +68,10 @@ class CopilotService:
                 matched_aliases=intent_decision.matched_aliases,
             )
 
-        schema_context = self._build_schema_context(question)
+        with _measure(stage_ms, "schema_selection"):
+            selected_tables = self.schema_selector.select_tables(question)
+        with _measure(stage_ms, "schema_context"):
+            schema_context = self.schema_context_builder.build(table_names=selected_tables)
         retry_history: list[CopilotRetryStep] = []
 
         prompt_question = self._build_generation_prompt(
@@ -59,11 +80,13 @@ class CopilotService:
             matched_aliases=intent_decision.matched_aliases,
         )
 
-        candidate = self.llm_provider.generate_sql_candidate(
-            question=prompt_question,
-            schema_context=schema_context,
-        )
-        validation = self._validate_candidate(candidate, request_id=request_id)
+        with _measure(stage_ms, "generation"):
+            candidate = self.llm_provider.generate_sql_candidate(
+                question=prompt_question,
+                schema_context=schema_context,
+            )
+        with _measure(stage_ms, "validation"):
+            validation = self._validate_candidate(candidate, request_id=request_id)
 
         attempt = 1
         while not validation.is_valid and attempt <= self.max_retries:
@@ -92,20 +115,23 @@ class CopilotService:
                 validation=validation,
             )
 
-            candidate = self.llm_provider.generate_sql_candidate(
-                question=repair_question,
-                schema_context=schema_context,
-            )
-            validation = self._validate_candidate(candidate, request_id=request_id)
+            with _measure(stage_ms, "generation"):
+                candidate = self.llm_provider.generate_sql_candidate(
+                    question=repair_question,
+                    schema_context=schema_context,
+                )
+            with _measure(stage_ms, "validation"):
+                validation = self._validate_candidate(candidate, request_id=request_id)
             attempt += 1
 
         execution = None
         if execute and validation.is_valid:
-            execution = self.query_service.execute(
-                sql=candidate.sql,
-                request_id=request_id,
-                debug=False,
-            )
+            with _measure(stage_ms, "execution"):
+                execution = self.query_service.execute(
+                    sql=candidate.sql,
+                    request_id=request_id,
+                    debug=False,
+                )
 
         return CopilotQueryResponse(
             question=question,
@@ -214,10 +240,6 @@ class CopilotService:
             has_order_by=result["has_order_by"],
             has_limit=result["has_limit"],
         )
-
-    def _build_schema_context(self, question: str) -> str:
-        selected_tables = self.schema_selector.select_tables(question)
-        return self.schema_context_builder.build(table_names=selected_tables)
 
     def _build_generation_prompt(
         self,
